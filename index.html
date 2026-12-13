@@ -48,6 +48,9 @@ input:focus,select:focus,textarea:focus{outline:0;border-color:var(--pri);box-sh
 .amt{font-size:20px;font-weight:800;color:var(--pri)}
 .tot{background:var(--pri);color:var(--prit);border-radius:12px;padding:14px;text-align:center;font-size:18px;font-weight:800;animation:pop .5s ease both}
 .hide{display:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{background:var(--bg);border:1px solid var(--bd);border-radius:999px;padding:4px 10px;font-size:14px}
+.chip small{color:var(--mut)}
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translate(-50%,30px);background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;z-index:20;max-width:90%}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 @keyframes up{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
@@ -106,6 +109,15 @@ input:focus,select:focus,textarea:focus{outline:0;border-color:var(--pri);box-sh
 </div>
 <button class="btn" onclick="addL()">Add holiday</button>
 </div>
+<div class="card">
+<b>Customer holiday history</b>
+<div class="mut">See on which dates a customer took holidays</div>
+<div class="row">
+<div><label>Customer</label><select id="hc" onchange="drawHist()"></select></div>
+<div><label>Month (blank = all)</label><input id="hm" type="month" onchange="drawHist()"></div>
+</div>
+<div id="hist"></div>
+</div>
 <div id="llist"></div>
 <div class="card">
 <b>Change milk for a day (more / less)</b>
@@ -143,7 +155,7 @@ function toast(m){var t=$("toast");t.textContent=m;t.classList.add("on");clearTi
 function ask(key,btn,fn){if(pend===key){pend=null;fn();return}
 pend=key;var o=btn.textContent;btn.textContent="Tap again to confirm";
 setTimeout(function(){if(pend===key){pend=null;btn.textContent=o}},3000)}
-function tab(n){for(var i=0;i<3;i++){$("p"+i).classList.toggle("hide",i!=n);$("t"+i).classList.toggle("on",i==n)}if(n==1){drawL();drawH()}}
+function tab(n){for(var i=0;i<3;i++){$("p"+i).classList.toggle("hide",i!=n);$("t"+i).classList.toggle("on",i==n)}if(n==1){drawL();drawH();drawHist()}}
 function rateOf(c){return c.rate>0?c.rate:S.rate}
 function addC(){var n=$("cn").value.trim(),q=parseFloat($("cq").value);
 if(!n||!(q>0)){toast("Please enter name and daily milk");return}
@@ -154,24 +166,40 @@ function saveE(id){var c=S.cs.find(function(x){return x.id==id});if(!c)return;
 var n=$("en").value.trim(),q=parseFloat($("eq").value);
 if(!n||!(q>0)){toast("Please enter name and daily milk");return}
 c.name=n;c.phone=$("ep").value.replace(/\D/g,"");c.qty=q;c.rate=parseFloat($("er").value)||0;ed=null;save();drawC();toast("Saved")}
-function delC(id){S.cs=S.cs.filter(function(x){return x.id!=id});S.ls=S.ls.filter(function(x){return x.cid!=id});S.ch=S.ch.filter(function(x){return x.cid!=id});save();drawC();toast("Customer removed")}
+function delC(id){S.cs=S.cs.filter(function(x){return x.id!=id});S.ls=S.ls.filter(function(x){return x.cid!=id});S.ch=S.ch.filter(function(x){return x.cid!=id});save();drawC();drawHist();toast("Customer removed")}
 function drawC(){var h="";S.cs.forEach(function(c){
 if(ed==c.id){h+='<div class="card"><b>Edit customer</b><label>Name</label><input id="en" value="'+esc(c.name)+'"><label>Mobile</label><input id="ep" type="tel" inputmode="numeric" value="'+esc(c.phone)+'"><div class="row"><div><label>Daily litres</label><input id="eq" type="number" step="0.25" inputmode="decimal" value="'+c.qty+'"></div><div><label>Rate ₹ (0 = default)</label><input id="er" type="number" step="0.5" inputmode="decimal" value="'+(c.rate||0)+'"></div></div><div class="row"><button class="btn" onclick="saveE(\''+c.id+'\')">Save</button><button class="btn sec" onclick="ed=null;drawC()">Cancel</button></div></div>';return}
 h+='<div class="card it"><div><b>'+esc(c.name)+'</b><div class="mut">'+c.qty+' L/day · ₹'+rateOf(c)+'/L'+(c.phone?' · '+esc(c.phone):'')+'</div></div><div><button class="x g" onclick="editC(\''+c.id+'\')">Edit</button><button class="x" onclick="ask(\'d'+c.id+'\',this,function(){delC(\''+c.id+'\')})">Remove</button></div></div>'});
 $("clist").innerHTML=h||'<p class="mut">No customers yet. Add one above.</p>';
-var opts=S.cs.map(function(c){return'<option value="'+c.id+'">'+esc(c.name)+'</option>'}).join("");$("lc").innerHTML=opts;$("cc").innerHTML=opts;
+var opts=S.cs.map(function(c){return'<option value="'+c.id+'">'+esc(c.name)+'</option>'}).join("");var hv=$("hc").value;$("lc").innerHTML=opts;$("cc").innerHTML=opts;$("hc").innerHTML=opts;if(hv&&S.cs.some(function(c){return c.id==hv}))$("hc").value=hv;
 $("fn").value=S.name;$("dr").value=S.rate}
 function saveSet(){S.name=$("fn").value.trim()||"Sharma Dairy Farm";S.rate=parseFloat($("dr").value)||0;save();drawC();toast("Settings saved")}
 function addL(){var c=$("lc").value,f=$("lf").value,t=$("lt").value||f;
 if(!c||!f){toast("Please choose customer and date");return}
 if(t<f){toast("‘To’ date must be after ‘From’ date");return}
-S.ls.push({id:uid(),cid:c,from:f,to:t});save();drawL();toast("Holiday added")}
-function delL(id){S.ls=S.ls.filter(function(x){return x.id!=id});save();drawL()}
+S.ls.push({id:uid(),cid:c,from:f,to:t});save();drawL();drawHist();toast("Holiday added")}
+function delL(id){S.ls=S.ls.filter(function(x){return x.id!=id});save();drawL();drawHist()}
 function fd(s){var p=s.split("-");return p[2]+"/"+p[1]+"/"+p[0]}
 function drawL(){var h="";S.ls.slice().sort(function(a,b){return a.from<b.from?1:-1}).forEach(function(l){
 var c=S.cs.find(function(x){return x.id==l.cid});if(!c)return;
 h+='<div class="card it"><div><b>'+esc(c.name)+'</b><div class="mut">'+fd(l.from)+(l.to!=l.from?' to '+fd(l.to):'')+'</div></div><button class="x" onclick="delL(\''+l.id+'\')">Remove</button></div>'});
 $("llist").innerHTML=h||'<p class="mut">No holidays recorded yet.</p>'}
+function drawHist(){var id=$("hc").value,mf=$("hm").value,el=$("hist");
+if(!id){el.innerHTML='<p class="mut">Add a customer first.</p>';return}
+var set={};
+S.ls.forEach(function(l){if(l.cid!=id)return;
+var a=l.from.split("-"),b=l.to.split("-"),d=new Date(Date.UTC(+a[0],+a[1]-1,+a[2])),e=Date.UTC(+b[0],+b[1]-1,+b[2]);
+while(d.getTime()<=e){set[d.toISOString().slice(0,10)]=1;d=new Date(d.getTime()+864e5)}});
+var ds=Object.keys(set).filter(function(x){return !mf||x.slice(0,7)==mf}).sort().reverse();
+if(!ds.length){el.innerHTML='<p class="mut" style="margin:10px 0 0">No holidays found'+(mf?' in this month':'')+'.</p>';return}
+var WD=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],g={},order=[];
+ds.forEach(function(x){var k=x.slice(0,7);if(!g[k]){g[k]=[];order.push(k)}g[k].push(x)});
+var h='<div class="tot" style="margin-top:10px;font-size:16px">Total holidays: '+ds.length+' day'+(ds.length==1?'':'s')+'</div>';
+order.forEach(function(k){
+h+='<div style="margin-top:12px"><b>'+MN[+k.slice(5)-1]+' '+k.slice(0,4)+'</b> <span class="mut">· '+g[k].length+' day'+(g[k].length==1?'':'s')+'</span><div class="chips">';
+g[k].slice().reverse().forEach(function(x){var dt=new Date(x+"T00:00:00");h+='<span class="chip">'+(+x.slice(8))+' '+MN[+x.slice(5,7)-1].slice(0,3)+' <small>'+WD[dt.getDay()]+'</small></span>'});
+h+='</div></div>'});
+el.innerHTML=h}
 function qtyOn(c,ds){for(var i=S.ch.length-1;i>=0;i--){var x=S.ch[i];if(x.cid==c.id&&x.from<=ds&&ds<=x.to)return x.qty}return c.qty}
 function addH(){var c=$("cc").value,f=$("cf").value,t=$("ct").value||f,q=parseFloat($("cl").value);
 if(!c||!f||isNaN(q)||q<0){toast("Please choose customer, date and litres");return}
@@ -195,13 +223,13 @@ var lt=Math.round(lit*100)/100;
 var msg="Hello "+c.name+",\n"+S.name+" – milk bill for "+MN[mo-1]+" "+y+"\n\nTotal days: "+N+"\nHolidays: "+off+" days\nMilk delivered: "+days+" days"+(chd?" (usual "+c.qty+" L/day)\nChanged days: "+chl.join(", ")+"\nTotal milk: "+lt+" L":" × "+c.qty+" L = "+lt+" L")+"\nRate: ₹"+r+"/L\n\nTotal amount: ₹"+amt+"\n\nThank you 🙏";
 var ph=c.phone;if(ph.length==10)ph="91"+ph;
 var link=ph?"https://wa.me/"+ph+"?text="+encodeURIComponent(msg):"https://wa.me/?text="+encodeURIComponent(msg);
-h+='<div class="card" style="animation-delay:'+(0.08*(++i))+'s"><div class="it"><b>'+esc(c.name)+'</b><span class="amt">₹'+amt+'</span></div><div class="mut">'+days+' days milk · '+off+' days holiday'+(chd?' · '+chd+' days changed':'')+' · '+lt+' L × ₹'+r+'</div><a class="btn sm" style="margin-top:8px" target="_blank" rel="noopener" href="'+link+'">Send on WhatsApp</a></div>'});
+h+='<div class="card" style="animation-delay:'+(0.08*(++i))+'s"><div class="it"><b>'+esc(c.name)+'</b><span class="amt">₹'+amt+'</span></div><div class="mut">'+days+' days milk · '+off+(off==1?' day holiday':' days holiday')+(chd?' · '+chd+' days changed':'')+' · '+lt+' L × ₹'+r+'</div><a class="btn sm" style="margin-top:8px" target="_blank" rel="noopener" href="'+link+'">Send on WhatsApp</a></div>'});
 tot=Math.round(tot*100)/100;
 $("bl").innerHTML='<div class="tot">'+MN[mo-1]+' '+y+' — Total: ₹<span id="tn">0</span></div><div style="height:10px"></div>'+h;
 count($("tn"),tot)}
 function expo(){$("bk").value=JSON.stringify(S);$("bk").select();toast("Copy this text and save it")}
 function impo(btn){var o;try{o=JSON.parse($("bk").value);if(!o||!o.cs)throw 0}catch(e){toast("Backup text is not valid");return}
-ask("imp",btn,function(){S=o;if(!S.ch)S.ch=[];save();drawC();drawL();btn.textContent="Restore backup";toast("Backup restored")})}
+ask("imp",btn,function(){S=o;if(!S.ch)S.ch=[];save();drawC();drawL();drawHist();btn.textContent="Restore backup";toast("Backup restored")})}
 load();drawC();drawL();drawH();
 var n=new Date();$("bm").value=n.getFullYear()+"-"+(n.getMonth()<9?"0":"")+(n.getMonth()+1);
 tab(0);
